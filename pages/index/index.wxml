@@ -9,14 +9,14 @@
         <view class="status-badge {{status === 'finished' ? 'finished' : ''}}">{{statusText}}</view>
       </view>
       <view class="meta">{{roleName}}</view>
-      <view class="meta">第 {{displayIndex}}/{{questionCount}} 轮 · {{stageText}} · 已回答 {{answeredCount}} 轮</view>
+      <view class="meta">{{stageText}} · 已回答 {{answeredCount}} 轮</view>
     </view>
-    <button wx:if="{{status === 'ongoing'}}" class="header-btn" bindtap="endInterview">结束面试</button>
-    <button wx:else class="header-btn primary" bindtap="viewFeedback">查看反馈</button>
+    <button wx:if="{{status === 'ongoing'}}" class="header-btn" disabled="{{busy}}" bindtap="endInterview">结束面试</button>
+    <button wx:elif="{{status === 'finished'}}" class="header-btn primary" bindtap="viewFeedback">查看记录</button>
   </view>
 
-  <view class="progress-track">
-    <view class="progress-fill" style="width: {{progress}}%;"></view>
+  <view wx:if="{{id}}" class="progress-track">
+    <view class="progress-fill" style="width: {{completedStages * 25}}%;"></view>
   </view>
 
   <scroll-view class="chat" scroll-y scroll-with-animation scroll-into-view="{{scrollToView}}" show-scrollbar="{{false}}">
@@ -31,8 +31,7 @@
           <view class="bubble">
             <text class="message-text">{{item.text}}</text>
           </view>
-          <view wx:if="{{item.score !== null}}" class="score-chip">本题 {{item.score}}/5 分</view>
-          <view wx:if="{{item.role === 'ai'}}" class="message-check {{item.checkClass || ''}}" bindtap="runCheck" data-id="{{item.id}}">{{item.checkLabel || '检查'}}</view>
+          <view wx:if="{{item.role === 'ai'}}" class="message-check {{item.checkClass || ''}}" bindtap="runCheck" data-id="{{item.id}}">{{item.checkLabel || '核对记录'}}</view>
         </view>
       </view>
     </view>
@@ -40,61 +39,64 @@
 
   <view class="composer">
     <view wx:if="{{currentQuestion}}" class="composer-question">
-      <text class="question-tag">{{currentQuestion.dimension}} · {{currentQuestion.depth}}</text>
-      <text class="question-text">{{currentQuestion.title}}</text>
+      <text class="question-tag">{{stageText}} · 第 {{answeredCount + 1}} 轮</text>
+      <text class="question-text">{{currentQuestion}}</text>
     </view>
     <view wx:elif="{{status === 'ongoing'}}" class="composer-question done">候选人反问 · 输入“没有”查看反馈</view>
-    <view wx:else class="composer-question done">面试已结束，可查看反馈报告</view>
+    <view wx:elif="{{status === 'finished'}}" class="composer-question done">面试已结束，可查看本场记录</view>
+    <view wx:if="{{error}}" class="composer-question">{{error}}</view>
+    <button wx:if="{{status === 'loading' && !busy}}" bindtap="retryConnect">重新连接</button>
 
     <textarea
       class="answer-input"
       value="{{answer}}"
-      placeholder="{{inputPlaceholder}}"
-      disabled="{{!canSubmit}}"
+      placeholder="{{stageText === '候选人反问' ? '输入问题，或输入“没有”查看反馈' : '请输入你的回答…'}}"
+      disabled="{{busy || status !== 'ongoing'}}"
       bindinput="onAnswerInput"
       auto-height
-      maxlength="-1"
+      maxlength="8000"
       cursor-spacing="24"
     ></textarea>
 
     <view class="composer-actions">
-      <text class="composer-tip">{{composerTip}}</text>
-      <button class="submit-btn" disabled="{{!canSubmit}}" bindtap="submitAnswer">{{submitLabel}}</button>
+      <text class="composer-tip">{{busy ? '正在等待面试服务…' : ''}}</text>
+      <button class="submit-btn" disabled="{{busy || status !== 'ongoing'}}" bindtap="submitAnswer">{{stageText === '候选人反问' ? '发送提问' : '提交回答'}}</button>
     </view>
   </view>
 </view>
 
-<view wx:if="{{result}}" class="feedback-mask" catchtap="closeFeedback">
+<view wx:if="{{feedbackOpen}}" class="feedback-mask" catchtap="closeFeedback">
   <view class="feedback-panel" catchtap="noop">
     <view class="feedback-header">
       <view>
-        <view class="feedback-title">面试反馈报告</view>
-        <view class="feedback-sub">按基础技术 20% / 项目经验 60% / 模拟排障 20% 加权</view>
+        <view class="feedback-title">{{hasReport ? '面试反馈报告' : '面试记录'}}</view>
+        <view wx:if="{{hasReport}}" class="feedback-sub">按基础技术 20% / 项目经验 60% / 模拟排障 20% 加权</view>
       </view>
       <view class="close-btn" catchtap="closeFeedback">×</view>
     </view>
 
     <scroll-view class="feedback-body" scroll-y show-scrollbar="{{false}}">
-      <view class="score-card">
+      <view wx:if="{{hasReport}}" class="score-card">
         <view class="score-ring">
-          <view class="score-number">{{result.total}}</view>
+          <view class="score-number">{{total}}</view>
           <view class="score-unit">/ 5 加权总分</view>
         </view>
         <view class="score-info">
-          <view class="score-level">{{result.conclusion}}</view>
-          <view class="score-summary">{{result.summary}}</view>
+          <view class="score-level">{{conclusion}}</view>
+          <view class="score-summary">本场共回答 {{answeredCount}} 轮</view>
         </view>
       </view>
 
-      <view class="section">
+      <view wx:else class="notice">本场提前结束，已回答 {{answeredCount}} 轮。</view>
+      <view wx:if="{{hasReport}}" class="section">
         <view class="section-title">维度评分</view>
-        <view wx:for="{{result.dimensions}}" wx:key="name" class="dimension-card">
+        <view wx:for="{{dimensions}}" wx:key="name" class="dimension-card">
           <view class="dimension-head">
             <text>{{item.name}}（{{item.weight}}%）</text>
             <text>{{item.score}}/5</text>
           </view>
           <view class="dimension-track">
-            <view class="dimension-fill" style="width: {{item.fillWidth}}%;"></view>
+            <view class="dimension-fill" style="width: {{item.score * 20}}%;"></view>
           </view>
           <view class="dimension-evidence">证据轮次：第 {{item.evidenceRound}} 轮</view>
           <view class="dimension-text">判断：{{item.judgment}}</view>
@@ -103,29 +105,28 @@
         </view>
       </view>
 
-      <view wx:if="{{result.veto}}" class="section">
+      <view wx:if="{{veto}}" class="section">
         <view class="section-title danger">一票否决</view>
         <view class="veto-card">
-          <view>{{result.veto.reason}}</view>
-          <view class="veto-evidence">证据：第 {{result.veto.evidenceRound}} 轮</view>
-          <view>原话：“{{result.veto.quote}}”</view>
+          <view>{{veto.reason}}</view>
+          <view class="veto-evidence">证据：第 {{veto.evidenceRound}} 轮</view>
+          <view>原话：“{{veto.quote}}”</view>
         </view>
       </view>
 
       <view class="section">
         <view class="section-title">逐轮回顾</view>
-        <view wx:for="{{result.details}}" wx:key="round" class="detail">
+        <view wx:for="{{details}}" wx:key="round" class="detail">
           <view class="detail-head">
             <text class="detail-index">{{item.round}}</text>
             <text class="detail-question">{{item.dimension}} · {{item.question}}</text>
-            <text class="detail-score">{{item.score}}/5</text>
           </view>
           <view class="detail-answer">{{item.answer}}</view>
-          <view class="detail-comment">点评：{{item.comment}}</view>
         </view>
       </view>
     </scroll-view>
 
+    <view wx:if="{{error}}" class="notice">{{error}}</view>
     <view class="feedback-footer">
       <button class="ghost-btn" bindtap="closeFeedback">返回面试</button>
       <button class="primary-btn" bindtap="restartInterview">重新面试</button>

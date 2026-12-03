@@ -1,0 +1,50 @@
+{
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "setting": {
+    "useCompilerPlugins": [
+      "typescript",
+      "sass"
+    ]
+  },
+  "packOptions": {
+    "ignore": [
+      {
+        "type": "folder",
+        "value": ".git"
+      },
+      {
+        "type": "folder",
+        "value": ".venv"
+      },
+      {
+        "type": "folder",
+        "value": "src"
+      },
+      {
+        "type": "folder",
+        "value": "技术面试官A角色卡"
+      },
+      {
+        "type": "file",
+        "value": ".gitignore"
+      },
+      {
+        "type": "file",
+        "value": ".python-version"
+      },
+      {
+        "type": "file",
+        "value": "pyproject.toml"
+      },
+      {
+        "type": "file",
+        "value": "uv.lock"
+      },
+      {
+        "type": "file",
+        "value": "README.md"
+      }
+    ]
+  }
+}

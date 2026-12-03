@@ -28,3 +28,8 @@ Thumbs.db
 
 # 日志
 *.log
+
+# 本地面试记录和微信开发者工具设置
+src/ai_interview/records/
+src/ai_interview/interview_*.json
+project.private.config.json
