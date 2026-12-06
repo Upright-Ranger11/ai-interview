@@ -2,15 +2,13 @@
 
 import argparse
 import json
-import os
 import re
-from getpass import getpass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from secrets import token_hex
 from threading import Lock
 
-from interview import GREETING, answer_turn, new_interview
+from interview import GREETING, answer_turn, get_api_key, new_interview, read_card
 
 
 class InterviewServer(ThreadingHTTPServer):
@@ -56,8 +54,8 @@ class InterviewHandler(BaseHTTPRequestHandler):
             session = token_hex(24)
             record = new_interview(self.server.card)
             state = {"id": session, "version": 0, "record": record, "messages": [
-                {"role": "ai", "text": GREETING},
-                {"role": "ai", "text": "第 1 轮：" + record["当前问题"]},
+                {"role": "ai", "speaker": record["角色"], "text": GREETING},
+                {"role": "ai", "speaker": record["角色"], "text": "第 1 轮：" + record["当前问题"]},
             ]}
             self.server.save(self.server.folder / f"{session}.json", state)
             return 201, state
@@ -81,7 +79,10 @@ class InterviewHandler(BaseHTTPRequestHandler):
                 return 409, state
             answer = answer.strip()
             reply = answer_turn(state["record"], answer, self.server.card, self.server.api_key)
-            state["messages"].extend([{"role": "user", "text": answer}, {"role": "ai", "text": reply}])
+            state["messages"].extend([
+                {"role": "user", "text": answer},
+                {"role": "ai", "speaker": state["record"]["角色"], "text": reply},
+            ])
             state["version"] += 1
             self.server.save(path, state)
             return 200, state
@@ -106,14 +107,14 @@ class InterviewHandler(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    parser = argparse.ArgumentParser(description="技术面试官本地开发服务")
+    parser = argparse.ArgumentParser(description="技术面、HR 面与复盘教练本地服务")
     parser.add_argument("--host", default="127.0.0.1", help="开发机监听地址")
     args = parser.parse_args()
     folder = Path(__file__).resolve().parent
-    key = os.getenv("DEEPSEEK_API_KEY") or getpass("DeepSeek API Key（输入时隐藏）：")
+    key = get_api_key()
     if not key.strip():
         raise SystemExit("启动服务需要 DeepSeek API Key。")
-    card = (folder / "技术面试官.md").read_text(encoding="utf-8-sig")
+    card = read_card("技术面试官")
     with InterviewServer((args.host, 8765), folder / "records", card, key.strip()) as server:
         print(f"面试服务已启动：http://{args.host}:8765，按 Ctrl+C 结束。", flush=True)
         try:

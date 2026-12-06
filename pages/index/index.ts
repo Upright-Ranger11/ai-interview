@@ -3,14 +3,16 @@ const SESSION_KEY = 'technical-interview-session'
 
 interface Message {
   role: 'ai' | 'user'
+  speaker?: string
   text: string
 }
 
 interface Dimension {
-  得分: number
-  权重: number
+  得分?: number
+  权重?: number
   原话: string
   证据轮次: number
+  补充证据?: { 轮次: number; 原话: string; 末尾原话?: string }[]
   判断: string
   建议: string
 }
@@ -25,7 +27,8 @@ interface Session {
     状态: string
     阶段: string
     当前问题: string
-    问答: { 轮次: number; 维度: string; 问题: string; 回答: string }[]
+    问答: { 轮次: number; 角色?: string; 维度: string; 问题: string; 回答: string }[]
+    交接纪要?: { 来源: string; 主题: Record<string, { 证据轮次: number; 要点: string; 待确认: string }> }[]
     反馈: {
       总分: number
       结论: string
@@ -67,12 +70,17 @@ Component({
   data: {
     id: '', version: 0, busy: false, error: '', answer: '',
     status: 'loading', statusText: '连接中', roleName: '技术面试官 A', stageText: '',
-    currentQuestion: '', answeredCount: 0, completedStages: 0,
+    currentQuestion: '', answeredCount: 0, progress: 0,
     messages: [] as DisplayMessage[], scrollToView: '',
     feedbackOpen: false, hasReport: false, total: 0, conclusion: '',
-    dimensions: [] as { name: string; weight: number; score: number; evidenceRound: number; judgment: string; suggestion: string; quote: string }[],
+    dimensions: [] as {
+      name: string; weight: number; score: number; evidenceRound: number
+      judgment: string; suggestion: string; quote: string
+      extra: { round: number; quote: string; tail: string }[]
+    }[],
+    minutes: [] as { source: string; topics: { name: string; round: number; summary: string; gap: string }[] }[],
     veto: null as { reason: string; evidenceRound: number; quote: string } | null,
-    details: [] as { round: number; dimension: string; question: string; answer: string }[],
+    details: [] as { round: number; speaker: string; dimension: string; question: string; answer: string }[],
   },
   lifetimes: {
     attached() { this.connect(false) },
@@ -82,23 +90,37 @@ Component({
       const record = session.record
       const finished = record.状态 !== '进行中'
       const report = record.反馈
+      const stages = ['基础技术知识', '具体项目经验', '模拟排障', '个人行动与协作', '岗位动机', '候选人反问']
+      const minutes = (record.交接纪要 || []).map(note => ({
+        source: note.来源,
+        topics: Object.keys(note.主题).map(name => {
+          const topic = note.主题[name]
+          return { name, round: topic.证据轮次, summary: topic.要点, gap: topic.待确认 }
+        }),
+      }))
       this.setData({
         id: session.id, version: session.version,
         roleName: record.角色, status: finished ? 'finished' : 'ongoing',
         statusText: record.状态, stageText: record.阶段,
         currentQuestion: record.当前问题, answeredCount: record.问答.length,
-        completedStages: record.状态 === '已完成' ? 4 : ['基础技术知识', '具体项目经验', '模拟排障', '候选人反问'].indexOf(record.阶段),
+        progress: record.状态 === '已完成' ? 100 : Math.round(100 * Math.max(0, stages.indexOf(record.阶段)) / stages.length),
+        minutes,
         messages: session.messages.map((message, id) => ({ ...message, id })),
         scrollToView: 'msg-' + (session.messages.length - 1),
         hasReport: !!report, total: report ? report.总分 : 0, conclusion: report ? report.结论 : '',
         dimensions: report ? Object.keys(report.维度).map(name => {
           const row = report.维度[name]
-          return { name, weight: row.权重, score: row.得分, evidenceRound: row.证据轮次,
-            judgment: row.判断, suggestion: row.建议, quote: row.原话 }
+          return { name, weight: row.权重 || 0, score: row.得分 || 0, evidenceRound: row.证据轮次,
+            judgment: row.判断, suggestion: row.建议, quote: row.原话,
+            extra: (row.补充证据 || []).map(item => ({
+              round: item.轮次, quote: item.原话, tail: item.末尾原话 || '',
+            })),
+          }
         }) : [],
         veto: report && report.一票否决 ? { reason: report.一票否决.原因,
           evidenceRound: report.一票否决.证据轮次, quote: report.一票否决.原话 } : null,
-        details: record.问答.map(row => ({ round: row.轮次, dimension: row.维度, question: row.问题, answer: row.回答 })),
+        details: record.问答.map(row => ({ round: row.轮次, speaker: row.角色 || '技术面试官 A',
+          dimension: row.维度, question: row.问题, answer: row.回答 })),
         feedbackOpen: finished, answer: '', error: '',
       })
       wx.setStorageSync(SESSION_KEY, session.id)

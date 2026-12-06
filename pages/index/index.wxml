@@ -16,7 +16,7 @@
   </view>
 
   <view wx:if="{{id}}" class="progress-track">
-    <view class="progress-fill" style="width: {{completedStages * 25}}%;"></view>
+    <view class="progress-fill" style="width: {{progress}}%;"></view>
   </view>
 
   <scroll-view class="chat" scroll-y scroll-with-animation scroll-into-view="{{scrollToView}}" show-scrollbar="{{false}}">
@@ -28,6 +28,7 @@
         <view wx:elif="{{item.role === 'user'}}" class="avatar user">我</view>
         <view wx:else class="avatar system">结</view>
         <view class="message-main">
+          <view wx:if="{{item.role === 'ai'}}" class="speaker">{{item.speaker || '技术面试官 A'}}</view>
           <view class="bubble">
             <text class="message-text">{{item.text}}</text>
           </view>
@@ -70,7 +71,7 @@
     <view class="feedback-header">
       <view>
         <view class="feedback-title">{{hasReport ? '面试反馈报告' : '面试记录'}}</view>
-        <view wx:if="{{hasReport}}" class="feedback-sub">按基础技术 20% / 项目经验 60% / 模拟排障 20% 加权</view>
+        <view wx:if="{{hasReport}}" class="feedback-sub">技术面按基础 20% / 项目 60% / 排障 20% 加权</view>
       </view>
       <view class="close-btn" catchtap="closeFeedback">×</view>
     </view>
@@ -79,7 +80,7 @@
       <view wx:if="{{hasReport}}" class="score-card">
         <view class="score-ring">
           <view class="score-number">{{total}}</view>
-          <view class="score-unit">/ 5 加权总分</view>
+          <view class="score-unit">/ 5 技术面</view>
         </view>
         <view class="score-info">
           <view class="score-level">{{conclusion}}</view>
@@ -89,19 +90,24 @@
 
       <view wx:else class="notice">本场提前结束，已回答 {{answeredCount}} 轮。</view>
       <view wx:if="{{hasReport}}" class="section">
-        <view class="section-title">维度评分</view>
+        <view class="section-title">{{minutes.length ? '复盘教练 · 分项反馈' : '维度评分'}}</view>
         <view wx:for="{{dimensions}}" wx:key="name" class="dimension-card">
           <view class="dimension-head">
-            <text>{{item.name}}（{{item.weight}}%）</text>
-            <text>{{item.score}}/5</text>
+            <text wx:if="{{item.weight}}">{{item.name}}（{{item.weight}}%）</text>
+            <text wx:else>HR 面 · {{item.name}}</text>
+            <text wx:if="{{item.score}}">{{item.score}}/5</text>
           </view>
-          <view class="dimension-track">
+          <view wx:if="{{item.score}}" class="dimension-track">
             <view class="dimension-fill" style="width: {{item.score * 20}}%;"></view>
           </view>
           <view class="dimension-evidence">证据轮次：第 {{item.evidenceRound}} 轮</view>
           <view class="dimension-text">判断：{{item.judgment}}</view>
           <view class="dimension-text">建议：{{item.suggestion}}</view>
           <view class="dimension-quote">原话：“{{item.quote}}”</view>
+          <view wx:for="{{item.extra}}" wx:for-item="evidence" wx:key="round" class="dimension-quote">
+            <view>第 {{evidence.round}} 轮补充：“{{evidence.quote}}”</view>
+            <view wx:if="{{evidence.tail}}">该轮末尾：“{{evidence.tail}}”</view>
+          </view>
         </view>
       </view>
 
@@ -114,12 +120,24 @@
         </view>
       </view>
 
+      <view wx:if="{{minutes.length}}" class="section">
+        <view class="section-title">交接纪要</view>
+        <view wx:for="{{minutes}}" wx:key="source" class="detail">
+          <view class="detail-question">{{item.source}} → {{index === 0 ? 'HR 面试官 / 复盘教练' : '复盘教练'}}</view>
+          <view wx:for="{{item.topics}}" wx:for-item="topic" wx:key="name">
+            <view class="dimension-evidence">{{topic.name}} · 第 {{topic.round}} 轮</view>
+            <view class="detail-answer">{{topic.summary}}</view>
+            <view wx:if="{{topic.gap}}" class="detail-comment">交接时待确认 · {{topic.gap}}</view>
+          </view>
+        </view>
+      </view>
+
       <view class="section">
         <view class="section-title">逐轮回顾</view>
         <view wx:for="{{details}}" wx:key="round" class="detail">
           <view class="detail-head">
             <text class="detail-index">{{item.round}}</text>
-            <text class="detail-question">{{item.dimension}} · {{item.question}}</text>
+            <text class="detail-question">{{item.speaker}} · {{item.dimension}} · {{item.question}}</text>
           </view>
           <view class="detail-answer">{{item.answer}}</view>
         </view>

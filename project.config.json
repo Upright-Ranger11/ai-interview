@@ -1,50 +1,76 @@
 {
   "compileType": "miniprogram",
-  "appid": "touristappid",
+  "appid": "wx78f5a114a9bd4667",
   "setting": {
     "useCompilerPlugins": [
       "typescript",
       "sass"
-    ]
+    ],
+    "es6": false,
+    "postcss": false,
+    "compileWorklet": false,
+    "minified": false,
+    "uglifyFileName": false,
+    "uploadWithSourceMap": true,
+    "enhance": false,
+    "packNpmManually": false,
+    "packNpmRelationList": [],
+    "minifyWXSS": true,
+    "minifyWXML": true,
+    "localPlugins": false,
+    "disableUseStrict": false,
+    "condition": false,
+    "babelSetting": {
+      "ignore": [],
+      "disablePlugins": [],
+      "outputPath": ""
+    },
+    "sassSetting": {
+      "sassCommonUseFilePath": "global.sass",
+      "scssCommonUseFilePath": "global.scss"
+    }
   },
   "packOptions": {
     "ignore": [
       {
-        "type": "folder",
-        "value": ".git"
+        "value": ".git",
+        "type": "folder"
       },
       {
-        "type": "folder",
-        "value": ".venv"
+        "value": ".venv",
+        "type": "folder"
       },
       {
-        "type": "folder",
-        "value": "src"
+        "value": "src",
+        "type": "folder"
       },
       {
-        "type": "folder",
-        "value": "技术面试官A角色卡"
+        "value": "技术面试官A角色卡",
+        "type": "folder"
       },
       {
-        "type": "file",
-        "value": ".gitignore"
+        "value": ".gitignore",
+        "type": "file"
       },
       {
-        "type": "file",
-        "value": ".python-version"
+        "value": ".python-version",
+        "type": "file"
       },
       {
-        "type": "file",
-        "value": "pyproject.toml"
+        "value": "pyproject.toml",
+        "type": "file"
       },
       {
-        "type": "file",
-        "value": "uv.lock"
+        "value": "uv.lock",
+        "type": "file"
       },
       {
-        "type": "file",
-        "value": "README.md"
+        "value": "README.md",
+        "type": "file"
       }
-    ]
-  }
+    ],
+    "include": []
+  },
+  "simulatorPluginLibVersion": {},
+  "editorSetting": {}
 }
