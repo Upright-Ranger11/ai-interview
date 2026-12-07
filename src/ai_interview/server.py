@@ -32,6 +32,14 @@ class InterviewHandler(BaseHTTPRequestHandler):
         pass
 
     def send_json(self, status, data):
+        if "record" in data:
+            # 客户端只接收当前问题，内部评分到复盘时才随报告展示。
+            record = data["record"].copy()
+            record.pop("HR计划", None)
+            record["交接纪要"] = [
+                {"来源": note["来源"], "主题": note["主题"]} for note in record.get("交接纪要", [])
+            ]
+            data = {**data, "record": record}
         body = json.dumps(data, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")

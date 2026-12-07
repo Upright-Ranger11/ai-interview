@@ -9,6 +9,7 @@ interface Message {
 
 interface Dimension {
   得分?: number
+  满分?: number
   权重?: number
   原话: string
   证据轮次: number
@@ -31,6 +32,14 @@ interface Session {
     交接纪要?: { 来源: string; 主题: Record<string, { 证据轮次: number; 要点: string; 待确认: string }> }[]
     反馈: {
       总分: number
+      HR汇总?: {
+        原始分: number
+        总分: number
+        满分: number
+        最低分项: Record<string, string>
+        模拟结论: string
+      } | null
+      总结?: string
       结论: string
       维度: Record<string, Dimension>
       一票否决: { 原因: string; 证据轮次: number; 原话: string } | null
@@ -72,9 +81,10 @@ Component({
     status: 'loading', statusText: '连接中', roleName: '技术面试官 A', stageText: '',
     currentQuestion: '', answeredCount: 0, progress: 0,
     messages: [] as DisplayMessage[], scrollToView: '',
-    feedbackOpen: false, hasReport: false, total: 0, conclusion: '',
+    feedbackOpen: false, hasReport: false, total: 0, conclusion: '', summary: '',
+    hr: null as { total: number; maximum: number; raw: number; conclusion: string; reasons: string[] } | null,
     dimensions: [] as {
-      name: string; weight: number; score: number; evidenceRound: number
+      name: string; weight: number; score: number; maximum: number; evidenceRound: number
       judgment: string; suggestion: string; quote: string
       extra: { round: number; quote: string; tail: string }[]
     }[],
@@ -90,7 +100,12 @@ Component({
       const record = session.record
       const finished = record.状态 !== '进行中'
       const report = record.反馈
-      const stages = ['基础技术知识', '具体项目经验', '模拟排障', '个人行动与协作', '岗位动机', '候选人反问']
+      const hr = report && report.HR汇总
+      const legacy = ['个人行动与协作', '岗位动机']
+      const hrStages = legacy.indexOf(record.阶段) >= 0 ? legacy : [
+        '开场与自我介绍', '履历与背景核实', '动机', '稳定性', '协作与冲突案例', '文化与价值观', '薪资、到岗与反问',
+      ]
+      const stages = ['基础技术知识', '具体项目经验', '模拟排障', ...hrStages, '候选人反问']
       const minutes = (record.交接纪要 || []).map(note => ({
         source: note.来源,
         topics: Object.keys(note.主题).map(name => {
@@ -108,9 +123,15 @@ Component({
         messages: session.messages.map((message, id) => ({ ...message, id })),
         scrollToView: 'msg-' + (session.messages.length - 1),
         hasReport: !!report, total: report ? report.总分 : 0, conclusion: report ? report.结论 : '',
+        summary: report && report.总结 || '',
+        hr: hr ? {
+          total: hr.总分, maximum: hr.满分, raw: hr.原始分, conclusion: hr.模拟结论,
+          reasons: Object.keys(hr.最低分项).map(name => name + ' · ' + hr.最低分项[name]),
+        } : null,
         dimensions: report ? Object.keys(report.维度).map(name => {
           const row = report.维度[name]
-          return { name, weight: row.权重 || 0, score: row.得分 || 0, evidenceRound: row.证据轮次,
+          return { name, weight: row.权重 || 0, score: row.得分 || 0, maximum: row.满分 || (row.得分 ? 5 : 0),
+            evidenceRound: row.证据轮次,
             judgment: row.判断, suggestion: row.建议, quote: row.原话,
             extra: (row.补充证据 || []).map(item => ({
               round: item.轮次, quote: item.原话, tail: item.末尾原话 || '',

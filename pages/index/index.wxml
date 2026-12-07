@@ -84,24 +84,29 @@
         </view>
         <view class="score-info">
           <view class="score-level">{{conclusion}}</view>
+          <view wx:if="{{hr}}" class="score-summary">HR 面 {{hr.total}} / {{hr.maximum}} · 模拟结论 {{hr.conclusion}}</view>
           <view class="score-summary">本场共回答 {{answeredCount}} 轮</view>
         </view>
       </view>
 
       <view wx:else class="notice">本场提前结束，已回答 {{answeredCount}} 轮。</view>
+      <view wx:if="{{hr && hr.reasons.length}}" class="section">
+        <view class="section-title">HR 面原始分 {{hr.raw}}，按 60% 计分</view>
+        <view wx:for="{{hr.reasons}}" wx:key="*this" class="dimension-text">{{item}}</view>
+      </view>
       <view wx:if="{{hasReport}}" class="section">
         <view class="section-title">{{minutes.length ? '复盘教练 · 分项反馈' : '维度评分'}}</view>
         <view wx:for="{{dimensions}}" wx:key="name" class="dimension-card">
           <view class="dimension-head">
             <text wx:if="{{item.weight}}">{{item.name}}（{{item.weight}}%）</text>
             <text wx:else>HR 面 · {{item.name}}</text>
-            <text wx:if="{{item.score}}">{{item.score}}/5</text>
+            <text wx:if="{{item.maximum}}">{{item.score}}/{{item.maximum}}</text>
           </view>
-          <view wx:if="{{item.score}}" class="dimension-track">
-            <view class="dimension-fill" style="width: {{item.score * 20}}%;"></view>
+          <view wx:if="{{item.maximum}}" class="dimension-track">
+            <view class="dimension-fill" style="width: {{item.score * 100 / item.maximum}}%;"></view>
           </view>
           <view class="dimension-evidence">证据轮次：第 {{item.evidenceRound}} 轮</view>
-          <view class="dimension-text">判断：{{item.judgment}}</view>
+          <view class="dimension-text">分析：{{item.judgment}}</view>
           <view class="dimension-text">建议：{{item.suggestion}}</view>
           <view class="dimension-quote">原话：“{{item.quote}}”</view>
           <view wx:for="{{item.extra}}" wx:for-item="evidence" wx:key="round" class="dimension-quote">
@@ -111,6 +116,10 @@
         </view>
       </view>
 
+      <view wx:if="{{summary}}" class="section">
+        <view class="section-title">本场总结</view>
+        <view class="dimension-text">{{summary}}</view>
+      </view>
       <view wx:if="{{veto}}" class="section">
         <view class="section-title danger">一票否决</view>
         <view class="veto-card">

@@ -4,7 +4,7 @@ import json
 from datetime import datetime
 from pathlib import Path
 
-from interview import answer_turn, generate, get_api_key, new_interview, read_card
+from interview import MAX_TURNS, answer_turn, generate, get_api_key, new_interview, read_card
 
 
 CANDIDATE = """你是一名正在练习 C 语言岗位面试的大一学生，正在学习指针和动态内存。
@@ -32,7 +32,7 @@ def main():
             answer = "没有"
             print("复盘教练正在生成报告…", flush=True)
         else:
-            if len(record["问答"]) >= 18:
+            if len(record["问答"]) >= MAX_TURNS:
                 raise RuntimeError("超出本版面试轮数，已停止调用。")
             print(record["角色"], record["当前问题"], flush=True)
             context = {"已答": record["问答"][-3:], "当前问题": record["当前问题"]}
@@ -57,6 +57,8 @@ def main():
                 print("待确认", item["待确认"])
     print("\n技术面加权分", record["反馈"]["总分"], "/ 5")
     print(record["反馈"]["结论"])
+    print("HR 面", record["反馈"]["HR汇总"]["总分"], "/ 40")
+    print(record["反馈"]["总结"])
     print("完整纪要和报告已保存到", path)
 
 
