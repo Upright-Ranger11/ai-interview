@@ -146,7 +146,7 @@ def make_report(card, turns, api_key):
 
 def main():
     folder = Path(__file__).resolve().parent
-    card = (folder / "技术面试官.md").read_text(encoding="utf-8-sig")
+    card = (folder / "miniprogram" / "src" / "ai_interview" / "技术面试官.md").read_text(encoding="utf-8-sig")
     questions = question_bank(card)
     api_key = os.getenv("DEEPSEEK_API_KEY") or getpass("DeepSeek API Key（输入时隐藏）：")
     if not api_key.strip():

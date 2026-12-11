@@ -1,250 +1,207 @@
 // index.ts
-type DimensionName = '基础技术知识' | '具体项目经验' | '模拟排障'
+const BASE_URL = 'http://127.0.0.1:8765'
+const ROLE_CARD_NAME = '技术面试官'
 
-interface DimensionConfig {
-  name: DimensionName
-  weight: number
-}
+const ROLE_NAME = '面试官 A'
+const ROLE_TITLE = '技术面试官 A · C 语言底层开发初面'
+const ROLE_DESC = '简短友好 · 一次一问 · 协作 L3/L4 追问'
+const ROLE_INITIAL = 'A'
+const COACH_TITLE = '面试教练 · 复盘框架'
+const COACH_DESC = '只分析不评判 · 低分先行 · 引用原话'
+const COACH_INITIAL = '教'
+const COACH_LOG_KEY = 'coachLogs'
+const SESSION_STORAGE_KEY = 'last_sessionId'
+const MESSAGE_SNAPSHOT_KEY = 'message_snapshot'
 
-interface Question {
-  id: number
-  round: number
-  dimension: DimensionName
-  depth: string
-  title: string
-  hint: string
-  keywords: string[]
-}
-
-interface AnswerRecord {
-  round: number
-  dimension: DimensionName
-  question: string
-  answer: string
-  score: number
-  comment: string
-  keywords: string[]
-}
+type ActiveRole = 'interviewer' | 'coach'
 
 interface Message {
   id: number
+  msgId: string
   role: 'ai' | 'user' | 'system'
   text: string
-  score: number | null
+  roundLabel?: string
+  senderLabel?: string
+  roleClass?: string
   checkLabel?: string
   checkClass?: string
 }
 
-interface DimensionFeedback {
-  name: DimensionName
-  weight: number
-  score: number
-  fillWidth: number
-  evidenceRound: number
-  judgment: string
-  suggestion: string
-  quote: string
+interface RoundLink {
+  label: string
+  msgId: string
+}
+
+interface MessageSnapshot {
+  sessionId: string
+  messages: Message[]
+  roundLinks: RoundLink[]
+  checkContexts: Record<number, CheckContext>
+  nextMessageId: number
+  result: FeedbackResult | null
+  status: 'ongoing' | 'finished'
+  sessionStatus: string
+  currentRole: string
+  currentRound: string
+  updatedAt: number
 }
 
 interface FeedbackResult {
-  total: number
-  conclusion: string
-  summary: string
-  dimensions: DimensionFeedback[]
-  veto: { reason: string; evidenceRound: number; quote: string } | null
-  details: AnswerRecord[]
+  score: number
+  feedback: string
 }
 
 interface CheckContext {
-  answerText: string
-  question: Question | null
-  nextQuestion: Question | null
-  score: number | null
-  expectedText?: string
+  userMsg: string
+  expectedText: string
 }
 
-const ROLE_NAME = '面试官 A（C 语言底层开发）'
-
-const DIMENSIONS: DimensionConfig[] = [
-  { name: '基础技术知识', weight: 20 },
-  { name: '具体项目经验', weight: 60 },
-  { name: '模拟排障', weight: 20 },
-]
-
-const QUESTIONS: Question[] = [
-  {
-    id: 1,
-    round: 1,
-    dimension: '基础技术知识',
-    depth: '主问',
-    title: 'C 语言中指针和数组有什么区别？在函数传参时分别会发生什么？',
-    hint: '从内存布局、sizeof、数组退化和传参方式说明。',
-    keywords: ['指针', '数组', '内存', 'sizeof', '退化', '传参', '地址'],
-  },
-  {
-    id: 2,
-    round: 2,
-    dimension: '基础技术知识',
-    depth: 'L1 澄清',
-    title: '你刚才提到的数组退化发生在什么场景？能举一个你写过的例子吗？',
-    hint: '说明数组作为函数参数时的行为，并给出具体代码场景。',
-    keywords: ['数组', '退化', '函数', '参数', '例子', '代码', '指针'],
-  },
-  {
-    id: 3,
-    round: 3,
-    dimension: '基础技术知识',
-    depth: 'L2 决策',
-    title: '如果需要在函数里修改一段动态内存，你会选择二级指针还是返回指针？为什么？',
-    hint: '比较接口设计、错误处理与内存所有权。',
-    keywords: ['二级指针', '返回', '内存', '函数', '设计', '所有权', '错误'],
-  },
-  {
-    id: 4,
-    round: 4,
-    dimension: '具体项目经验',
-    depth: '主问',
-    title: '选一个你亲自写过的 C 程序，你在里面具体负责哪部分？',
-    hint: '说清项目背景、你的职责和最终结果。',
-    keywords: ['程序', '项目', '负责', '实现', '结果', '模块', '我'],
-  },
-  {
-    id: 5,
-    round: 5,
-    dimension: '具体项目经验',
-    depth: 'L1 澄清',
-    title: '这个程序里有一个尚不清楚的边界条件，你当时是怎么确认输入合法性的？',
-    hint: '聚焦一个具体边界，说明你观察了什么、如何验证。',
-    keywords: ['边界', '输入', '合法', '验证', '检查', '错误', '数据'],
-  },
-  {
-    id: 6,
-    round: 6,
-    dimension: '具体项目经验',
-    depth: 'L4 反思',
-    title: '从这个经历里你获得的一点反思是什么？如果换个场景你会怎么迁移？',
-    hint: '给出一条可迁移的经验，并说明适用条件。',
-    keywords: ['反思', '经验', '迁移', '场景', '以后', '改进', '设计'],
-  },
-  {
-    id: 7,
-    round: 7,
-    dimension: '模拟排障',
-    depth: '主问',
-    title: '程序运行时偶发崩溃，但日志不够完整，你会按什么顺序定位？',
-    hint: '从复现、缩小范围、工具、假设验证几个角度说。',
-    keywords: ['复现', '日志', '定位', '工具', '调试', '假设', '崩溃', '内存'],
-  },
-  {
-    id: 8,
-    round: 8,
-    dimension: '模拟排障',
-    depth: 'L1 澄清',
-    title: '如果怀疑是内存越界，你会先检查哪几类代码？',
-    hint: '聚焦数组、指针、缓冲区和生命周期。',
-    keywords: ['内存', '越界', '数组', '指针', '缓冲区', '生命周期', '检查'],
-  },
-  {
-    id: 9,
-    round: 9,
-    dimension: '模拟排障',
-    depth: 'L2 决策',
-    title: '定位到可疑点后，你如何证明它就是根因，而不是巧合？',
-    hint: '说明对照实验、最小复现和修复验证。',
-    keywords: ['证明', '根因', '复现', '对照', '验证', '修复', '实验'],
-  },
-]
-
-const HINT_COMMANDS = ['提示', '给个提示', '给我一点提示', '能给个提示吗']
-const END_COMMANDS = ['结束']
-const NO_QUESTION_COMMANDS = ['没有', '没有了', '无']
-
-function normalizeCommand(text: string): string {
-  return text.replace(/\s+/g, '').replace(/[。.!！?？]/g, '')
+interface CoachLog {
+  id: number
+  time: string
+  score: number
+  lowCount: number
+  highCount: number
 }
 
-function evaluateAnswer(text: string, question: Question): Pick<AnswerRecord, 'score' | 'comment' | 'keywords'> {
-  const normalized = text.replace(/\s+/g, '')
-  const hits = question.keywords.filter((word) => normalized.indexOf(word) !== -1)
-  const keywordScore = Math.round((hits.length / question.keywords.length) * 55)
-  const lengthScore = Math.min(25, Math.floor(normalized.length / 5))
-  const structureWords = ['首先', '其次', '最后', '例如', '因此', '结果', '通过', '我负责', '最终', '数据']
-  const structureHits = structureWords.filter((word) => normalized.indexOf(word) !== -1).length
-  const structureScore = Math.min(20, structureHits * 5)
-  const raw = keywordScore + lengthScore + structureScore
-  const score = Math.max(1, Math.min(5, Math.round(raw / 20)))
-
-  let comment = '回答较简略，建议围绕题目关键词展开，并补充具体经历或数据。'
-  if (score === 5) {
-    comment = '回答覆盖了关键要点，结构完整，能体现清晰的判断和证据。'
-  } else if (score === 4) {
-    comment = '回答基本切题，如果能补充更具体的数据和结果，会更有说服力。'
-  } else if (score === 3) {
-    comment = '回答有一定内容，但关键点覆盖不足，建议按“结论—案例—结果”组织。'
-  }
-
-  return { score, comment, keywords: hits }
+interface CoachAnalysis {
+  askedQuestions: string[]
+  feedback: string
+  lowItems: string[]
+  highItems: string[]
+  logs: CoachLog[]
+  trend: string
 }
 
-function buildAiReply(answerText: string, nextQuestion: Question | null): string {
-  const prefix = answerText.replace(/\s+/g, '').length > 0 ? '回答已记录。' : '未检测到有效回答。'
-  return nextQuestion
-    ? `${prefix}第 ${nextQuestion.round} 轮（${nextQuestion.dimension}·${nextQuestion.depth}）：\n${nextQuestion.title}\n提示：${nextQuestion.hint}`
-    : `${prefix}面试题到这里。你有什么想问我的吗？直接输入问题，或输入“没有”查看反馈。`
-}
-
-function dimensionJudgment(score: number): string {
-  if (score >= 5) {
-    return '证据充分，回答能覆盖关键要点并体现完整思路。'
-  }
-  if (score === 4) {
-    return '整体较清楚，但部分结论缺少具体证据或量化结果。'
-  }
-  if (score === 3) {
-    return '能够回应题目，但细节和依据不足，判断链条不够完整。'
-  }
-  return '回答证据较弱，关键概念或经历没有展开。'
-}
-
-function dimensionSuggestion(score: number, name: DimensionName): string {
-  if (name === '具体项目经验') {
-    return '用 STAR 法则重述一个真实项目，明确你负责的模块、关键决策和可量化结果。'
-  }
-  if (name === '模拟排障') {
-    return '按“复现—定位—验证—修复”组织答案，并说明每一步使用什么证据。'
-  }
-  return '先给结论，再补一段具体代码或内存模型说明，避免只背概念。'
-}
-
-function buildFeedback(records: AnswerRecord[]): FeedbackResult {
-  const dimensions = DIMENSIONS.map((config) => {
-    const rows = records.filter((item) => item.dimension === config.name)
-    const score = rows.length > 0 ? Math.max(1, Math.min(5, Math.round(rows.reduce((sum, item) => sum + item.score, 0) / rows.length))) : 1
-    const evidence = rows.slice().sort((a, b) => b.score - a.score)[0]
-    return {
-      name: config.name,
-      weight: config.weight,
-      score,
-      fillWidth: score * 20,
-      evidenceRound: evidence ? evidence.round : 0,
-      judgment: dimensionJudgment(score),
-      suggestion: dimensionSuggestion(score, config.name),
-      quote: evidence ? evidence.answer : '未作答',
-    }
+function postJson<T>(path: string, data: Record<string, any>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url: `${BASE_URL}${path}`,
+      method: 'POST',
+      data,
+      header: { 'content-type': 'application/json' },
+      dataType: 'json',
+      success: (res) => {
+        const body = res.data as any
+        if (res.statusCode >= 200 && res.statusCode < 300 && body && typeof body.code !== 'number') {
+          resolve(body as T)
+          return
+        }
+        const msg = body && typeof body.msg === 'string' ? body.msg : `请求失败（${res.statusCode}）`
+        reject(new Error(msg))
+      },
+      fail: () => reject(new Error('网络请求失败，请检查后端地址或域名配置')),
+    })
   })
-
-  const total = Number((dimensions.reduce((sum, item) => sum + item.score * item.weight, 0) / 100).toFixed(1))
-  const conclusion = total >= 4.2 ? '强烈推荐' : total >= 3.4 ? '推荐' : total >= 2.5 ? '待定' : '不推荐'
-  const vetoRecord = records.find((item) => /简历造假|我作弊|我造假|编造经历/.test(item.answer))
-  const veto = vetoRecord
-    ? { reason: '回答中出现明确的诚信风险表述。', evidenceRound: vetoRecord.round, quote: vetoRecord.answer }
-    : null
-  const summary = `已完成 ${records.length}/${QUESTIONS.length} 轮问答，按基础技术知识 20%、具体项目经验 60%、模拟排障 20% 加权。请结合各维度证据轮次复盘。`
-
-  return { total, conclusion, summary, dimensions, veto, details: records }
 }
 
-function getComposerMeta(question: Question | null, canSubmit: boolean) {
+function formatCurrentRound(value: any): string {
+  if (typeof value === 'string' && value.trim()) {
+    return value.trim()
+  }
+  if (typeof value === 'number') {
+    return `第 ${value} 轮`
+  }
+  if (value && typeof value === 'object') {
+    const current = value.current ?? value.round ?? value.x ?? value.now ?? ''
+    const total = value.total ?? value.y ?? value.count ?? value.max ?? ''
+    if (current !== '' && total !== '') {
+      return `第 ${current} 轮，共 ${total} 轮`
+    }
+    if (current !== '') {
+      return `第 ${current} 轮`
+    }
+  }
+  return '轮次待返回'
+}
+
+function formatSenderRole(value: any): string {
+  if (typeof value !== 'string' || !value.trim()) {
+    return '技术面试官'
+  }
+  const text = value.trim()
+  if (/HR|hr|人力|人事|面试官B|面试官 B/i.test(text)) {
+    return 'HR'
+  }
+  if (/复盘|教练/.test(text)) {
+    return '复盘教练'
+  }
+  if (/用户|候选人|我/.test(text)) {
+    return '用户'
+  }
+  return '技术面试官'
+}
+
+function formatRoleClass(role: string): string {
+  if (role === '用户') {
+    return 'role-user'
+  }
+  if (role === 'HR') {
+    return 'role-hr'
+  }
+  if (role === '复盘教练') {
+    return 'role-coach'
+  }
+  return 'role-interviewer'
+}
+
+function normalizeSessionStatus(value: any): { status: 'ongoing' | 'finished'; text: string } | null {
+  if (value === undefined || value === null || value === '') {
+    return null
+  }
+  const text = String(value)
+  const finished =
+    text === 'finished' || text === 'completed' || text === '已结束' || text === '已完成'
+  return {
+    status: finished ? 'finished' : 'ongoing',
+    text: finished ? '已结束' : '进行中',
+  }
+}
+
+function splitFeedback(feedback: string): string[] {
+  return feedback
+    .split(/[\n\r]+|[。！？!?；;]/)
+    .map((item) => item.trim())
+    .filter((item) => item.length > 0)
+}
+
+function formatLogTime(timestamp: number): string {
+  const date = new Date(timestamp)
+  const pad = (value: number) => (value < 10 ? `0${value}` : `${value}`)
+  return `${date.getMonth() + 1}月${date.getDate()}日 ${pad(date.getHours())}:${pad(date.getMinutes())}`
+}
+
+function buildCoachAnalysis(result: FeedbackResult | null, logs: CoachLog[], userMessages: string[]): CoachAnalysis {
+  if (!result) {
+    const latest = logs[0]
+    const trend = latest
+      ? `最近一次训练为 ${latest.score} 分，完成新面试后可继续对比变化。`
+      : '这是第一次复盘记录，后续可以对比每次训练的变化。'
+    return { askedQuestions: userMessages, feedback: '', lowItems: [], highItems: [], logs, trend }
+  }
+
+  const lines = splitFeedback(result.feedback)
+  const lowItems = lines.filter((line) => /不足|薄弱|欠缺|建议|改进|需要|问题|不够|未/.test(line))
+  const highItems = lines.filter((line) => /亮点|优势|较好|优秀|清楚|充分|掌握|准确|表现好/.test(line))
+  const current = logs[0]
+  const previous = logs[1]
+  const trend = previous
+    ? `相比上次训练 ${previous.score} 分，本次${
+        current && current.score > previous.score ? '提升' : current && current.score < previous.score ? '回落' : '持平'
+      } ${current ? Math.abs(current.score - previous.score) : 0} 分。`
+    : '这是第一次复盘记录，后续可以对比每次训练的变化。'
+
+  return {
+    askedQuestions: userMessages,
+    feedback: result.feedback,
+    lowItems,
+    highItems,
+    logs,
+    trend,
+  }
+}
+
+function getComposerMeta(canSubmit: boolean) {
   if (!canSubmit) {
     return {
       inputPlaceholder: '面试已结束，如需继续练习请重新开始',
@@ -252,17 +209,10 @@ function getComposerMeta(question: Question | null, canSubmit: boolean) {
       composerTip: '可查看反馈报告',
     }
   }
-  if (question) {
-    return {
-      inputPlaceholder: '请输入你的回答，输入“提示”获取思考方向…',
-      submitLabel: '提交回答',
-      composerTip: '提交后进入下一轮',
-    }
-  }
   return {
-    inputPlaceholder: '输入你想问的问题，输入“没有”查看反馈…',
-    submitLabel: '发送提问',
-    composerTip: '输入“没有”查看反馈',
+    inputPlaceholder: '请输入你的回答…',
+    submitLabel: '提交回答',
+    composerTip: '回答由后端面试官继续追问',
   }
 }
 
@@ -272,99 +222,360 @@ Component({
   },
   data: {
     status: 'ongoing' as 'ongoing' | 'finished',
-    statusText: '面试进行中',
+    sessionStatus: '进行中',
+    currentRole: '连接中',
+    currentRound: '轮次待返回',
+    activeRole: 'interviewer' as ActiveRole,
     roleName: ROLE_NAME,
-    stageText: '基础技术知识',
-    questions: QUESTIONS,
-    questionCount: QUESTIONS.length,
-    currentIndex: 0,
-    displayIndex: 1,
-    answeredCount: 0,
-    progress: 0,
-    currentQuestion: QUESTIONS[0] as Question | null,
+    roleTitle: ROLE_TITLE,
+    roleDesc: ROLE_DESC,
+    roleInitial: ROLE_INITIAL,
+    sessionId: '',
+    busy: false,
     answer: '',
     canSubmit: true,
-    inputPlaceholder: '请输入你的回答，输入“提示”获取思考方向…',
-    submitLabel: '提交回答',
-    composerTip: '提交后进入下一轮',
+    ...getComposerMeta(true),
     messages: [] as Message[],
-    records: [] as AnswerRecord[],
+    roundLinks: [] as RoundLink[],
     result: null as FeedbackResult | null,
     feedbackOpen: false,
+    recordOpen: false,
+    resumeOnSwitch: false,
     nextMessageId: 1,
     scrollToView: '',
     checkContexts: {} as Record<number, CheckContext>,
+    coachTitle: COACH_TITLE,
+    coachDesc: COACH_DESC,
+    coachInitial: COACH_INITIAL,
+    coachAnalysis: null as CoachAnalysis | null,
+    coachLogs: [] as CoachLog[],
   },
   lifetimes: {
     attached() {
-      this.initInterview()
+      const logs = (wx.getStorageSync(COACH_LOG_KEY) || []) as CoachLog[]
+      this.setData({ coachLogs: logs })
+      if (!this.restoreFromCache()) {
+        this.initInterview()
+      } else {
+        this.resumeInterviewPrompt()
+      }
     },
   },
   methods: {
-    initInterview() {
-      const first = QUESTIONS[0]
-      const greeting = `你好，我是${ROLE_NAME}。这场 C 语言底层开发初面会聊基础知识、你的项目和排障思路，最后留时间给你提问。随时输入“结束”可以提前退出，输入“提示”可以获得一个思考方向。`
-      const questionText = `第 ${first.round} 轮（${first.dimension}·${first.depth}）：\n${first.title}\n提示：${first.hint}`
-      const messages: Message[] = [
-        { id: 1, role: 'ai', text: greeting, score: null },
-        { id: 2, role: 'ai', text: questionText, score: null },
-      ]
-      const checkContexts: Record<number, CheckContext> = {
-        1: { answerText: '', question: null, nextQuestion: null, score: null, expectedText: greeting },
-        2: { answerText: '', question: null, nextQuestion: null, score: null, expectedText: questionText },
+    clearSessionCache() {
+      wx.removeStorageSync(SESSION_STORAGE_KEY)
+      wx.removeStorageSync(MESSAGE_SNAPSHOT_KEY)
+    },
+    saveSessionId() {
+      if (this.data.sessionId) {
+        wx.setStorageSync(SESSION_STORAGE_KEY, this.data.sessionId)
       }
+    },
+    saveSnapshot() {
+      if (!this.data.sessionId) {
+        return
+      }
+      wx.setStorageSync(SESSION_STORAGE_KEY, this.data.sessionId)
+      const snapshot: MessageSnapshot = {
+        sessionId: this.data.sessionId,
+        messages: this.data.messages,
+        roundLinks: this.data.roundLinks,
+        checkContexts: this.data.checkContexts,
+        nextMessageId: this.data.nextMessageId,
+        result: this.data.result,
+        status: this.data.status,
+        sessionStatus: this.data.sessionStatus,
+        currentRole: this.data.currentRole,
+        currentRound: this.data.currentRound,
+        updatedAt: Date.now(),
+      }
+      wx.setStorageSync(MESSAGE_SNAPSHOT_KEY, snapshot)
+    },
+    restoreFromCache(): boolean {
+      const sessionId = wx.getStorageSync(SESSION_STORAGE_KEY)
+      const snapshot = wx.getStorageSync(MESSAGE_SNAPSHOT_KEY) as MessageSnapshot | null
+      if (!sessionId || !snapshot || !Array.isArray(snapshot.messages) || snapshot.sessionId !== sessionId) {
+        return false
+      }
+      const status = snapshot.status === 'finished' ? 'finished' : 'ongoing'
+      const canSubmit = status === 'ongoing'
+      const nextMessageId =
+        snapshot.nextMessageId || snapshot.messages.reduce((max, item) => Math.max(max, item.id), 0) + 1
+      this.setData({
+        sessionId,
+        status,
+        sessionStatus: snapshot.sessionStatus || (status === 'finished' ? '已结束' : '进行中'),
+        currentRole: snapshot.currentRole || '连接中',
+        currentRound: snapshot.currentRound || '轮次待返回',
+        messages: snapshot.messages,
+        roundLinks: snapshot.roundLinks || [],
+        checkContexts: snapshot.checkContexts || {},
+        nextMessageId,
+        result: snapshot.result || null,
+        activeRole: 'interviewer',
+        feedbackOpen: false,
+        recordOpen: false,
+        resumeOnSwitch: false,
+        busy: false,
+        answer: '',
+        canSubmit,
+        ...getComposerMeta(canSubmit),
+        scrollToView: '',
+      })
+      return true
+    },
+    showError(error: any) {
+      const message = error instanceof Error ? error.message : '请求失败'
+      wx.showToast({ title: message, icon: 'none' })
+    },
+    applyBackendState(body: any) {
+      const patch: Record<string, any> = {}
+      if (typeof body.current_role === 'string' && body.current_role.trim()) {
+        patch.currentRole = formatSenderRole(body.current_role)
+      }
+      if (body.current_round !== undefined) {
+        patch.currentRound = formatCurrentRound(body.current_round)
+      }
+      const status = normalizeSessionStatus(body.status ?? body.session_status ?? body.状态)
+      if (status) {
+        patch.status = status.status
+        patch.sessionStatus = status.text
+      }
+      if (Object.keys(patch).length > 0) {
+        this.setData(patch)
+      }
+    },
+    switchRole(e: any) {
+      const role = e.currentTarget.dataset.role as ActiveRole
+      const shouldResume = role === 'interviewer' && this.data.resumeOnSwitch
+      if (role === 'coach') {
+        this.buildCoachView()
+      }
+      this.setData({ activeRole: role, recordOpen: false, resumeOnSwitch: false })
+      if (shouldResume) {
+        this.resumeInterviewPrompt()
+      }
+    },
+    buildCoachView() {
+      const logs = (wx.getStorageSync(COACH_LOG_KEY) || []) as CoachLog[]
+      const userMessages = this.data.messages
+        .filter((item) => item.role === 'user')
+        .map((item) => item.text)
+      const coachAnalysis = buildCoachAnalysis(this.data.result, logs, userMessages)
+      this.setData({ coachLogs: logs, coachAnalysis })
+    },
+    initInterview() {
+      this.clearSessionCache()
       this.setData({
         status: 'ongoing',
-        statusText: '面试进行中',
-        stageText: first.dimension,
-        currentIndex: 0,
-        displayIndex: 1,
-        answeredCount: 0,
-        progress: 0,
-        currentQuestion: first,
+        sessionStatus: '进行中',
+        currentRole: '连接中',
+        currentRound: '轮次待返回',
+        sessionId: '',
+        busy: true,
         answer: '',
         canSubmit: true,
-        ...getComposerMeta(first, true),
-        messages,
-        records: [],
+        ...getComposerMeta(true),
+        messages: [],
+        roundLinks: [],
         result: null,
         feedbackOpen: false,
-        nextMessageId: 3,
-        scrollToView: 'msg-2',
-        checkContexts,
+        recordOpen: false,
+        resumeOnSwitch: false,
+        nextMessageId: 1,
+        scrollToView: '',
+        checkContexts: {},
       })
+      this.createSession()
     },
-    addAiMessage(text: string, context: CheckContext | null, score: number | null = null) {
-      const id = this.data.nextMessageId
-      const message: Message = { id, role: 'ai', text, score }
-      const messages = this.data.messages.concat(message)
-      const checkContexts = context
-        ? { ...this.data.checkContexts, [id]: context }
-        : this.data.checkContexts
-      this.setData({
-        messages,
-        checkContexts,
-        nextMessageId: id + 1,
-        scrollToView: `msg-${id}`,
+    createSession() {
+      postJson<{ session_id: string }>('/interviews', { role_card_name: ROLE_CARD_NAME })
+        .then((res) => {
+          this.applyBackendState(res)
+          if (!res.session_id) {
+            throw new Error('后端未返回 session_id')
+          }
+          this.setData({ sessionId: res.session_id })
+          this.saveSessionId()
+          return postJson<{ ai_reply: string }>('/chat', {
+            session_id: res.session_id,
+            user_msg: '开始面试',
+          })
+        })
+        .then((res) => {
+          this.applyBackendState(res)
+          const reply = res.ai_reply || '面试已开始，请回答第一个问题。'
+          this.addAiMessage(reply, { userMsg: '开始面试', expectedText: reply }, res)
+          this.setData({ busy: false })
+        })
+        .catch((error) => {
+          this.setData({ busy: false })
+          this.showError(error)
+        })
+    },
+    resumeInterviewPrompt() {
+      if (this.data.status !== 'ongoing' || !this.data.sessionId) {
+        return
+      }
+      this.setData({ busy: true })
+      postJson<{ ai_reply: string }>('/chat', {
+        session_id: this.data.sessionId,
+        user_msg: '继续面试',
       })
+        .then((res) => {
+          this.applyBackendState(res)
+          const reply = res.ai_reply || ''
+          if (reply) {
+            this.addAiMessage(reply, { userMsg: '继续面试', expectedText: reply }, res)
+          }
+        })
+        .catch((error) => {
+          this.showError(error)
+        })
+        .finally(() => {
+          this.setData({ busy: false })
+        })
+    },
+    createMsgId(id: number): string {
+      return `m_${this.data.sessionId || 'local'}_${id}`
+    },
+    addRoundLink(label: string, msgId: string) {
+      if (!label || label === '轮次待返回' || !msgId) {
+        return
+      }
+      if (this.data.roundLinks.some((item) => item.label === label)) {
+        return
+      }
+      this.setData({ roundLinks: this.data.roundLinks.concat({ label, msgId }) })
+    },
+    jumpToMessage(e: any) {
+      const msgId = String(e.currentTarget.dataset.msgId || '')
+      if (!msgId) {
+        return
+      }
+      this.setData(
+        {
+          feedbackOpen: false,
+          recordOpen: false,
+          activeRole: 'interviewer',
+          scrollToView: '',
+        },
+        () => {
+          setTimeout(() => {
+            this.setData({ scrollToView: `msg-${msgId}` })
+          }, 50)
+        },
+      )
+    },
+    addAiMessage(text: string, context: CheckContext, body?: any) {
+      const id = this.data.nextMessageId
+      const backendMsgId = body && (body.msg_id || body.ai_msg_id || body.message_id)
+      const msgId = backendMsgId ? String(backendMsgId) : this.createMsgId(id)
+      const senderLabel = body ? formatSenderRole(body.current_role) : this.data.currentRole
+      const message: Message = {
+        id,
+        msgId,
+        role: 'ai',
+        text,
+        roundLabel: body && body.current_round !== undefined ? formatCurrentRound(body.current_round) : this.data.currentRound,
+        senderLabel,
+        roleClass: formatRoleClass(senderLabel),
+      }
+      const messages = this.data.messages.concat(message)
+      const checkContexts = { ...this.data.checkContexts, [id]: context }
+      this.setData(
+        {
+          messages,
+          checkContexts,
+          nextMessageId: id + 1,
+          scrollToView: `msg-${msgId}`,
+        },
+        () => this.saveSnapshot(),
+      )
+    },
+    addSystemMessage(text: string, body?: any) {
+      const id = this.data.nextMessageId
+      const backendMsgId = body && (body.msg_id || body.system_msg_id || body.message_id)
+      const msgId = backendMsgId ? String(backendMsgId) : this.createMsgId(id)
+      const senderLabel = body ? formatSenderRole(body.current_role) : this.data.currentRole
+      const message: Message = {
+        id,
+        msgId,
+        role: 'system',
+        text,
+        roundLabel: body && body.current_round !== undefined ? formatCurrentRound(body.current_round) : this.data.currentRound,
+        senderLabel,
+        roleClass: formatRoleClass(senderLabel),
+      }
+      this.setData(
+        {
+          messages: this.data.messages.concat(message),
+          nextMessageId: id + 1,
+          scrollToView: `msg-${msgId}`,
+        },
+        () => this.saveSnapshot(),
+      )
+    },
+    openRecords() {
+      this.setData({ recordOpen: true })
+    },
+    closeRecords() {
+      this.setData({ recordOpen: false })
     },
     onAnswerInput(e: any) {
       this.setData({ answer: e.detail.value || '' })
     },
-    showHint() {
-      const question = this.data.currentQuestion
-      const text = question ? `思考方向：${question.hint}` : '输入“没有”可以查看反馈报告。'
-      this.addAiMessage(text, {
-        answerText: '',
-        question,
-        nextQuestion: null,
-        score: null,
-        expectedText: text,
+    requestHint() {
+      if (!this.data.canSubmit || this.data.busy) {
+        return
+      }
+      this.sendUserMessage('提示')
+    },
+    sendUserMessage(text: string, restoreText = '') {
+      if (!this.data.canSubmit || this.data.busy) {
+        return
+      }
+      if (!this.data.sessionId) {
+        wx.showToast({ title: '会话尚未就绪', icon: 'none' })
+        return
+      }
+
+      this.setData({ answer: '', busy: true })
+      postJson<{ ai_reply: string }>('/chat', {
+        session_id: this.data.sessionId,
+        user_msg: text,
       })
-      this.setData({ answer: '' })
+        .then((res) => {
+          this.applyBackendState(res)
+          const reply = res.ai_reply || ''
+          const userId = this.data.nextMessageId
+          const backendUserMsgId = res.user_msg_id || res.user_message_id
+          const userMsgId = backendUserMsgId ? String(backendUserMsgId) : this.createMsgId(userId)
+          this.setData({
+            messages: this.data.messages.concat({
+              id: userId,
+              msgId: userMsgId,
+              role: 'user',
+              text,
+              roundLabel: this.data.currentRound,
+              senderLabel: '用户',
+              roleClass: 'role-user',
+            }),
+            nextMessageId: userId + 1,
+          })
+          this.addRoundLink(this.data.currentRound, userMsgId)
+          this.addAiMessage(reply, { userMsg: text, expectedText: reply }, res)
+        })
+        .catch((error) => {
+          this.setData({ answer: restoreText })
+          this.showError(error)
+        })
+        .finally(() => {
+          this.setData({ busy: false })
+        })
     },
     submitAnswer() {
-      if (!this.data.canSubmit) {
+      if (!this.data.canSubmit || this.data.busy) {
         return
       }
       const text = this.data.answer.trim()
@@ -372,77 +583,7 @@ Component({
         wx.showToast({ title: '请输入回答内容', icon: 'none' })
         return
       }
-      const command = normalizeCommand(text)
-      if (HINT_COMMANDS.indexOf(command) !== -1) {
-        this.showHint()
-        return
-      }
-      if (END_COMMANDS.indexOf(command) !== -1) {
-        this.finishInterview()
-        return
-      }
-
-      const question = this.data.currentQuestion
-      if (!question) {
-        if (NO_QUESTION_COMMANDS.indexOf(command) !== -1) {
-          this.finishInterview()
-          return
-        }
-        const reply = '面试官 A：这个问题涉及招聘安排或录用判断，我这边暂时没有更多信息。还可以继续提问，或输入“没有”查看反馈。'
-        const userId = this.data.nextMessageId
-        this.setData({
-          messages: this.data.messages.concat({ id: userId, role: 'user', text, score: null }),
-          nextMessageId: userId + 1,
-          answer: '',
-        })
-        this.addAiMessage(reply, {
-          answerText: '',
-          question: null,
-          nextQuestion: null,
-          score: null,
-          expectedText: reply,
-        })
-        return
-      }
-
-      const evaluation = evaluateAnswer(text, question)
-      const record: AnswerRecord = {
-        round: question.round,
-        dimension: question.dimension,
-        question: question.title,
-        answer: text,
-        score: evaluation.score,
-        comment: evaluation.comment,
-        keywords: evaluation.keywords,
-      }
-      const records = this.data.records.concat(record)
-      const nextIndex = this.data.currentIndex + 1
-      const nextQuestion = QUESTIONS[nextIndex] || null
-      const reply = buildAiReply(text, nextQuestion)
-
-      const userId = this.data.nextMessageId
-      this.setData({
-        messages: this.data.messages.concat({ id: userId, role: 'user', text, score: null }),
-        nextMessageId: userId + 1,
-        answer: '',
-      })
-      this.addAiMessage(
-        reply,
-        { answerText: text, question, nextQuestion, score: evaluation.score },
-        evaluation.score,
-      )
-
-      this.setData({
-        records,
-        currentIndex: nextIndex,
-        displayIndex: Math.min(nextIndex + 1, QUESTIONS.length),
-        answeredCount: records.length,
-        progress: Math.round((records.length / QUESTIONS.length) * 100),
-        currentQuestion: nextQuestion,
-        canSubmit: true,
-        stageText: nextQuestion ? nextQuestion.dimension : '候选人反问',
-        ...getComposerMeta(nextQuestion, true),
-      })
+      this.sendUserMessage(text, text)
     },
     runCheck(e: any) {
       const id = Number(e.currentTarget.dataset.id)
@@ -454,35 +595,47 @@ Component({
       const context = this.data.checkContexts[id]
       let passed = false
 
-      if (context && typeof context.expectedText === 'string') {
-        passed = message.text === context.expectedText
-      } else if (context && context.answerText && context.question) {
-        const question = context.question
-        const nextQuestion = context.nextQuestion
-        const expectedA = buildAiReply(context.answerText, nextQuestion)
-        const expectedB = buildAiReply(context.answerText, nextQuestion)
-        const expectedScore = evaluateAnswer(context.answerText, question).score
-        const bankNext = QUESTIONS.find((item) => item.id === question.id + 1) || null
-        const contextOk =
-          expectedA === expectedB && message.text === expectedA && message.text.indexOf('回答已记录') === 0
-        const quoteOk =
-          (!nextQuestion && !bankNext) ||
-          (!!nextQuestion &&
-            !!bankNext &&
-            nextQuestion.id === bankNext.id &&
-            nextQuestion.round === bankNext.round &&
-            nextQuestion.dimension === bankNext.dimension &&
-            nextQuestion.depth === bankNext.depth &&
-            nextQuestion.title === bankNext.title &&
-            nextQuestion.hint === bankNext.hint &&
-            message.text.indexOf(bankNext.title) !== -1 &&
-            message.text.indexOf(bankNext.hint) !== -1)
-        passed = contextOk && quoteOk && context.score === expectedScore && message.score === expectedScore
+      if (context && message.text === context.expectedText) {
+        const previous = this.data.messages[index - 1]
+        passed = context.userMsg === '开始面试' ||
+          context.userMsg === '继续面试' ||
+          (!!previous && previous.role === 'user' && previous.text === context.userMsg)
       }
 
-      this.setData({
-        [`messages[${index}].checkLabel`]: passed ? '✓' : '×',
-        [`messages[${index}].checkClass`]: passed ? 'pass' : 'fail',
+      this.setData(
+        {
+          [`messages[${index}].checkLabel`]: passed ? '✓' : '×',
+          [`messages[${index}].checkClass`]: passed ? 'pass' : 'fail',
+        },
+        () => this.saveSnapshot(),
+      )
+    },
+    exitInterview() {
+      if (this.data.status === 'finished' || this.data.busy) {
+        return
+      }
+      wx.showModal({
+        title: '退出面试',
+        content: '退出后不会结束本次面试，下次进入可从当前阶段继续。确定退出吗？',
+        confirmText: '退出',
+        cancelText: '继续面试',
+        success: (res) => {
+          if (!res.confirm) {
+            return
+          }
+          this.buildCoachView()
+          this.setData(
+            {
+              activeRole: 'coach',
+              answer: '',
+              feedbackOpen: false,
+              recordOpen: false,
+              resumeOnSwitch: true,
+            },
+            () => this.saveSnapshot(),
+          )
+          wx.showToast({ title: '已退出，返回面试可继续', icon: 'none' })
+        },
       })
     },
     endInterview() {
@@ -492,7 +645,7 @@ Component({
       }
       wx.showModal({
         title: '结束面试',
-        content: '结束后将生成反馈报告，未回答的轮次按最低分计入。确定结束吗？',
+        content: '结束后将向后端请求总分和复盘反馈。确定结束吗？',
         confirmText: '结束并查看',
         cancelText: '继续面试',
         success: (res) => {
@@ -503,45 +656,61 @@ Component({
       })
     },
     finishInterview() {
-      const answeredRecords = this.data.records
-      const allRecords = QUESTIONS.map((question) => {
-        return (
-          answeredRecords.find((item) => item.round === question.round) || {
-            round: question.round,
-            dimension: question.dimension,
-            question: question.title,
-            answer: '未作答',
-            score: 1,
-            comment: '该轮未作答，建议提前准备常见面试问题。',
-            keywords: [],
+      if (!this.data.sessionId) {
+        wx.showToast({ title: '会话尚未就绪', icon: 'none' })
+        return
+      }
+      if (this.data.busy) {
+        return
+      }
+      this.setData({ busy: true })
+      postJson<{ score: number; feedback: string }>('/finish', { session_id: this.data.sessionId })
+        .then((res) => {
+          this.applyBackendState(res)
+          const result: FeedbackResult = {
+            score: Number(res.score) || 0,
+            feedback: typeof res.feedback === 'string' ? res.feedback : '',
           }
-        )
-      })
-      const result = buildFeedback(allRecords)
-      const answeredCount = allRecords.filter((item) => item.answer !== '未作答').length
-      const messageId = this.data.nextMessageId
-      const messages = this.data.messages.concat({
-        id: messageId,
-        role: 'system',
-        text: `面试已结束，加权总分 ${result.total}/5，结论：${result.conclusion}。反馈报告已生成，点击查看详细评价。`,
-        score: null,
-      })
+          const now = Date.now()
+          const lines = splitFeedback(result.feedback)
+          const log: CoachLog = {
+            id: now,
+            time: formatLogTime(now),
+            score: result.score,
+            lowCount: lines.filter((line) => /不足|薄弱|欠缺|建议|改进|需要|问题|不够|未/.test(line)).length,
+            highCount: lines.filter((line) => /亮点|优势|较好|优秀|清楚|充分|掌握|准确|表现好/.test(line)).length,
+          }
+          const storedLogs = (wx.getStorageSync(COACH_LOG_KEY) || []) as CoachLog[]
+          const coachLogs = [log, ...storedLogs].slice(0, 10)
+          wx.setStorageSync(COACH_LOG_KEY, coachLogs)
 
-      this.setData({
-        messages,
-        records: allRecords,
-        result,
-        status: 'finished',
-        statusText: '面试已结束',
-        stageText: '已完成',
-        answeredCount,
-        canSubmit: false,
-        currentQuestion: null,
-        feedbackOpen: true,
-        nextMessageId: messageId + 1,
-        scrollToView: `msg-${messageId}`,
-        ...getComposerMeta(null, false),
-      })
+          const userMessages = this.data.messages
+            .filter((item) => item.role === 'user')
+            .map((item) => item.text)
+          const coachAnalysis = buildCoachAnalysis(result, coachLogs, userMessages)
+
+          this.addSystemMessage(`面试已结束，后端综合得分 ${result.score} 分。复盘反馈已生成。`, res)
+
+          this.setData(
+            {
+              result,
+              status: 'finished',
+              sessionStatus: '已结束',
+              canSubmit: false,
+              ...getComposerMeta(false),
+              feedbackOpen: true,
+              coachLogs,
+              coachAnalysis,
+            },
+            () => this.saveSnapshot(),
+          )
+        })
+        .catch((error) => {
+          this.showError(error)
+        })
+        .finally(() => {
+          this.setData({ busy: false })
+        })
     },
     viewFeedback() {
       if (!this.data.result) {

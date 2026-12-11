@@ -1,37 +1,56 @@
 <!--index.wxml-->
-<navigation-bar title="AI 模拟面试" back="{{false}}" color="black" background="#FFFFFF"></navigation-bar>
+<navigation-bar title="AI 面试训练" back="{{false}}" color="black" background="#FFFFFF"></navigation-bar>
 
-<view class="page">
+<view class="role-switch">
+  <view class="role-tab {{activeRole === 'interviewer' ? 'active' : ''}}" data-role="interviewer" bindtap="switchRole">面试官 A</view>
+  <view class="role-tab {{activeRole === 'coach' ? 'active' : ''}}" data-role="coach" bindtap="switchRole">复盘教练</view>
+</view>
+
+<view wx:if="{{activeRole === 'interviewer'}}" class="page">
   <view class="header">
-    <view class="header-main">
-      <view class="title-row">
+    <view class="header-top">
+      <view class="header-left">
         <text class="title">模拟面试</text>
-        <view class="status-badge {{status === 'finished' ? 'finished' : ''}}">{{statusText}}</view>
+        <view class="role-chip">当前：{{currentRole}}</view>
       </view>
-      <view class="meta">{{roleName}}</view>
-      <view class="meta">第 {{displayIndex}}/{{questionCount}} 轮 · {{stageText}} · 已回答 {{answeredCount}} 轮</view>
+      <view class="header-right">
+        <view class="round-inline">{{currentRound}}</view>
+        <view class="status-badge {{sessionStatus === '已结束' ? 'finished' : ''}}">{{sessionStatus}}</view>
+      </view>
     </view>
-    <button wx:if="{{status === 'ongoing'}}" class="header-btn" bindtap="endInterview">结束面试</button>
-    <button wx:else class="header-btn primary" bindtap="viewFeedback">查看反馈</button>
+    <view class="header-bottom">
+      <view class="header-buttons">
+        <button class="header-btn" bindtap="openRecords">记录</button>
+        <button wx:if="{{status === 'ongoing'}}" class="header-btn" bindtap="endInterview">结束面试</button>
+        <button wx:else class="header-btn primary" bindtap="viewFeedback">查看反馈</button>
+      </view>
+    </view>
   </view>
 
-  <view class="progress-track">
-    <view class="progress-fill" style="width: {{progress}}%;"></view>
+  <view class="role-card">
+    <view class="role-avatar">{{roleInitial}}</view>
+    <view class="role-info">
+      <view class="role-title">{{roleTitle}}</view>
+      <view class="role-desc">{{roleDesc}}</view>
+    </view>
   </view>
 
   <scroll-view class="chat" scroll-y scroll-with-animation scroll-into-view="{{scrollToView}}" show-scrollbar="{{false}}">
     <view class="chat-inner">
-      <view class="notice">输入“提示”获取思考方向，输入“结束”可提前退出</view>
+      <view class="notice">可使用输入框左侧按钮获取提示或提前退出</view>
 
-      <view wx:for="{{messages}}" wx:key="id" id="msg-{{item.id}}" class="message {{item.role}}">
-        <view wx:if="{{item.role === 'ai'}}" class="avatar ai">AI</view>
+      <view wx:for="{{messages}}" wx:key="msgId" id="msg-{{item.msgId}}" class="message {{item.role}}">
+        <view wx:if="{{item.role === 'ai'}}" class="avatar ai">{{roleInitial}}</view>
         <view wx:elif="{{item.role === 'user'}}" class="avatar user">我</view>
         <view wx:else class="avatar system">结</view>
         <view class="message-main">
-          <view class="bubble">
+          <view class="message-meta">
+            <text class="message-round">{{item.roundLabel || '轮次待返回'}}</text>
+            <text class="message-sender {{item.roleClass || 'role-interviewer'}}">{{item.senderLabel || '技术面试官'}}</text>
+          </view>
+          <view class="bubble {{item.roleClass || 'role-interviewer'}}">
             <text class="message-text">{{item.text}}</text>
           </view>
-          <view wx:if="{{item.score !== null}}" class="score-chip">本题 {{item.score}}/5 分</view>
           <view wx:if="{{item.role === 'ai'}}" class="message-check {{item.checkClass || ''}}" bindtap="runCheck" data-id="{{item.id}}">{{item.checkLabel || '检查'}}</view>
         </view>
       </view>
@@ -39,18 +58,14 @@
   </scroll-view>
 
   <view class="composer">
-    <view wx:if="{{currentQuestion}}" class="composer-question">
-      <text class="question-tag">{{currentQuestion.dimension}} · {{currentQuestion.depth}}</text>
-      <text class="question-text">{{currentQuestion.title}}</text>
-    </view>
-    <view wx:elif="{{status === 'ongoing'}}" class="composer-question done">候选人反问 · 输入“没有”查看反馈</view>
+    <view wx:if="{{status === 'ongoing'}}" class="composer-question done">{{currentRole}} · 按后端面试官提示作答</view>
     <view wx:else class="composer-question done">面试已结束，可查看反馈报告</view>
 
     <textarea
       class="answer-input"
       value="{{answer}}"
       placeholder="{{inputPlaceholder}}"
-      disabled="{{!canSubmit}}"
+      disabled="{{!canSubmit || busy}}"
       bindinput="onAnswerInput"
       auto-height
       maxlength="-1"
@@ -58,18 +73,113 @@
     ></textarea>
 
     <view class="composer-actions">
-      <text class="composer-tip">{{composerTip}}</text>
-      <button class="submit-btn" disabled="{{!canSubmit}}" bindtap="submitAnswer">{{submitLabel}}</button>
+      <view wx:if="{{status === 'ongoing'}}" class="composer-tools">
+        <button class="tool-btn" disabled="{{!canSubmit || busy}}" bindtap="requestHint">获得提示</button>
+        <button class="tool-btn danger" disabled="{{busy}}" bindtap="exitInterview">退出面试</button>
+      </view>
+      <text wx:else class="composer-tip">{{composerTip}}</text>
+      <button class="submit-btn" disabled="{{!canSubmit || busy}}" bindtap="submitAnswer">{{submitLabel}}</button>
     </view>
   </view>
 </view>
 
-<view wx:if="{{result}}" class="feedback-mask" catchtap="closeFeedback">
+<view wx:else class="coach-page">
+  <view class="coach-hero">
+    <view class="coach-avatar">{{coachInitial}}</view>
+    <view class="coach-hero-info">
+      <view class="coach-hero-title">{{coachTitle}}</view>
+      <view class="coach-hero-desc">{{coachDesc}}</view>
+    </view>
+  </view>
+
+  <scroll-view class="coach-body" scroll-y show-scrollbar="{{false}}">
+    <view wx:if="{{!coachAnalysis || coachAnalysis.logs.length === 0}}" class="coach-empty">
+      <view class="coach-empty-title">暂无复盘记录</view>
+      <view class="coach-empty-desc">先用面试官 A 完成一场面试，再切换到复盘教练查看分析。</view>
+    </view>
+
+    <block wx:else>
+      <view class="coach-section">
+        <view class="section-title">轮次定位</view>
+        <view wx:if="{{roundLinks.length === 0}}" class="coach-hint">暂无轮次定位。</view>
+        <view class="round-nav">
+          <view wx:for="{{roundLinks}}" wx:key="msgId" class="round-chip" data-msg-id="{{item.msgId}}" bindtap="jumpToMessage">{{item.label}}</view>
+        </view>
+      </view>
+
+      <view class="coach-section">
+        <view class="section-title">复盘反馈原文</view>
+        <view class="coach-feedback">{{coachAnalysis.feedback}}</view>
+      </view>
+
+      <view class="coach-section">
+        <view class="section-title">本场回答记录</view>
+        <view wx:for="{{coachAnalysis.askedQuestions}}" wx:key="*this" class="asked-row">{{item}}</view>
+        <view wx:if="{{coachAnalysis.askedQuestions.length === 0}}" class="coach-hint">暂无回答记录。</view>
+      </view>
+
+      <view class="coach-section">
+        <view class="section-title">改进线索</view>
+        <view wx:for="{{coachAnalysis.lowItems}}" wx:key="*this" class="coach-line low">{{item}}</view>
+        <view wx:if="{{coachAnalysis.lowItems.length === 0}}" class="coach-hint">反馈中未识别到明显改进线索。</view>
+      </view>
+
+      <view class="coach-section">
+        <view class="section-title">可参考亮点</view>
+        <view wx:for="{{coachAnalysis.highItems}}" wx:key="*this" class="coach-line high">{{item}}</view>
+        <view wx:if="{{coachAnalysis.highItems.length === 0}}" class="coach-hint">反馈中未识别到明确亮点。</view>
+      </view>
+
+      <view class="coach-section">
+        <view class="section-title">分析记录</view>
+        <view class="coach-trend">{{coachAnalysis.trend}}</view>
+        <view wx:for="{{coachAnalysis.logs}}" wx:key="id" class="log-row">
+          <text class="log-index">{{index + 1}}</text>
+          <text class="log-time">{{item.time}}</text>
+          <text class="log-score">{{item.score}} 分</text>
+        </view>
+      </view>
+    </block>
+  </scroll-view>
+
+  <view class="coach-footer">
+    <button class="primary-btn" data-role="interviewer" bindtap="switchRole">返回面试</button>
+  </view>
+</view>
+
+<view wx:if="{{recordOpen}}" class="record-mask" catchtap="closeRecords">
+  <view class="record-panel" catchtap="noop">
+    <view class="record-header">
+      <view>
+        <view class="feedback-title">聊天记录</view>
+        <view class="feedback-sub">轮次与角色来自后端返回</view>
+      </view>
+      <view class="close-btn" catchtap="closeRecords">×</view>
+    </view>
+
+    <scroll-view class="record-body" scroll-y show-scrollbar="{{false}}">
+      <view wx:if="{{messages.length === 0}}" class="coach-hint">暂无聊天记录。</view>
+      <view wx:for="{{messages}}" wx:key="msgId" class="record-row">
+        <view class="record-meta">
+          <text class="record-round">{{item.roundLabel || '轮次待返回'}}</text>
+          <text class="record-role {{item.roleClass || 'role-interviewer'}}">{{item.senderLabel || '技术面试官'}}</text>
+        </view>
+        <view class="record-text">{{item.text}}</view>
+      </view>
+    </scroll-view>
+
+    <view class="feedback-footer">
+      <button class="primary-btn" bindtap="closeRecords">关闭</button>
+    </view>
+  </view>
+</view>
+
+<view wx:if="{{feedbackOpen && result && activeRole === 'interviewer'}}" class="feedback-mask" catchtap="closeFeedback">
   <view class="feedback-panel" catchtap="noop">
     <view class="feedback-header">
       <view>
         <view class="feedback-title">面试反馈报告</view>
-        <view class="feedback-sub">按基础技术 20% / 项目经验 60% / 模拟排障 20% 加权</view>
+        <view class="feedback-sub">由后端 /finish 接口生成</view>
       </view>
       <view class="close-btn" catchtap="closeFeedback">×</view>
     </view>
@@ -77,52 +187,26 @@
     <scroll-view class="feedback-body" scroll-y show-scrollbar="{{false}}">
       <view class="score-card">
         <view class="score-ring">
-          <view class="score-number">{{result.total}}</view>
-          <view class="score-unit">/ 5 加权总分</view>
+          <view class="score-number">{{result.score}}</view>
+          <view class="score-unit">综合得分 / 100</view>
         </view>
         <view class="score-info">
-          <view class="score-level">{{result.conclusion}}</view>
-          <view class="score-summary">{{result.summary}}</view>
+          <view class="score-level">面试已完成</view>
+          <view class="score-summary">以下是后端生成的详细复盘评语。</view>
         </view>
       </view>
 
       <view class="section">
-        <view class="section-title">维度评分</view>
-        <view wx:for="{{result.dimensions}}" wx:key="name" class="dimension-card">
-          <view class="dimension-head">
-            <text>{{item.name}}（{{item.weight}}%）</text>
-            <text>{{item.score}}/5</text>
-          </view>
-          <view class="dimension-track">
-            <view class="dimension-fill" style="width: {{item.fillWidth}}%;"></view>
-          </view>
-          <view class="dimension-evidence">证据轮次：第 {{item.evidenceRound}} 轮</view>
-          <view class="dimension-text">判断：{{item.judgment}}</view>
-          <view class="dimension-text">建议：{{item.suggestion}}</view>
-          <view class="dimension-quote">原话：“{{item.quote}}”</view>
-        </view>
-      </view>
-
-      <view wx:if="{{result.veto}}" class="section">
-        <view class="section-title danger">一票否决</view>
-        <view class="veto-card">
-          <view>{{result.veto.reason}}</view>
-          <view class="veto-evidence">证据：第 {{result.veto.evidenceRound}} 轮</view>
-          <view>原话：“{{result.veto.quote}}”</view>
+        <view class="section-title">轮次定位</view>
+        <view wx:if="{{roundLinks.length === 0}}" class="coach-hint">暂无轮次定位。</view>
+        <view class="round-nav">
+          <view wx:for="{{roundLinks}}" wx:key="msgId" class="round-chip" data-msg-id="{{item.msgId}}" bindtap="jumpToMessage">{{item.label}}</view>
         </view>
       </view>
 
       <view class="section">
-        <view class="section-title">逐轮回顾</view>
-        <view wx:for="{{result.details}}" wx:key="round" class="detail">
-          <view class="detail-head">
-            <text class="detail-index">{{item.round}}</text>
-            <text class="detail-question">{{item.dimension}} · {{item.question}}</text>
-            <text class="detail-score">{{item.score}}/5</text>
-          </view>
-          <view class="detail-answer">{{item.answer}}</view>
-          <view class="detail-comment">点评：{{item.comment}}</view>
-        </view>
+        <view class="section-title">详细复盘</view>
+        <view class="feedback-text">{{result.feedback}}</view>
       </view>
     </scroll-view>
 
