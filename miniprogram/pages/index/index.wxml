@@ -21,7 +21,7 @@
     <view class="header-bottom">
       <view class="header-buttons">
         <button class="header-btn" bindtap="openRecords">记录</button>
-        <button wx:if="{{status === 'ongoing'}}" class="header-btn" bindtap="endInterview">结束面试</button>
+        <button wx:if="{{status === 'ongoing'}}" class="header-btn" bindtap="endInterviewNow">结束面试</button>
         <button wx:else class="header-btn primary" bindtap="viewFeedback">查看反馈</button>
       </view>
     </view>

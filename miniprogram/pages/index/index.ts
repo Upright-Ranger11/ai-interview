@@ -638,9 +638,31 @@ Component({
         },
       })
     },
+    endInterviewNow() {
+      this.finishInterview(true)
+    },
     endInterview() {
       if (this.data.status === 'finished') {
+        if (!this.data.result && this.data.sessionId) {
+          this.finishInterview()
+          return
+        }
         this.setData({ feedbackOpen: true })
+        return
+      }
+      if (this.data.busy) {
+        wx.showModal({
+          title: '结束面试',
+          content: '当前正在等待面试官回复，仍要结束面试并生成反馈吗？',
+          confirmText: '强制结束',
+          cancelText: '继续等待',
+          success: (res) => {
+            if (res.confirm) {
+              this.setData({ busy: false })
+              this.finishInterview(true)
+            }
+          },
+        })
         return
       }
       wx.showModal({
@@ -650,20 +672,22 @@ Component({
         cancelText: '继续面试',
         success: (res) => {
           if (res.confirm) {
-            this.finishInterview()
+            this.finishInterview(true)
           }
         },
       })
     },
-    finishInterview() {
+    finishInterview(force = false) {
       if (!this.data.sessionId) {
         wx.showToast({ title: '会话尚未就绪', icon: 'none' })
         return
       }
-      if (this.data.busy) {
+      if (this.data.busy && !force) {
+        wx.showToast({ title: '请等待当前请求完成后再结束', icon: 'none' })
         return
       }
       this.setData({ busy: true })
+      wx.showLoading({ title: '正在生成反馈', mask: true })
       postJson<{ score: number; feedback: string }>('/finish', { session_id: this.data.sessionId })
         .then((res) => {
           this.applyBackendState(res)
@@ -709,12 +733,17 @@ Component({
           this.showError(error)
         })
         .finally(() => {
+          wx.hideLoading()
           this.setData({ busy: false })
         })
     },
     viewFeedback() {
       if (!this.data.result) {
-        wx.showToast({ title: '请先结束面试', icon: 'none' })
+        if (!this.data.sessionId) {
+          wx.showToast({ title: '请先开始面试', icon: 'none' })
+          return
+        }
+        this.finishInterview()
         return
       }
       this.setData({ feedbackOpen: true })
