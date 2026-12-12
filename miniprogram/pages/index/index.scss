@@ -229,6 +229,17 @@ button::after {
   padding: 20rpx 0 24rpx;
 }
 
+.connection-error {
+  margin: 0 24rpx 16rpx;
+  padding: 16rpx;
+  border-radius: 12rpx;
+  background: #fff4e4;
+  color: #543916;
+  font-size: 24rpx;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 .notice {
   margin: 0 auto 20rpx;
   width: fit-content;

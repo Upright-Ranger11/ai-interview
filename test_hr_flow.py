@@ -61,9 +61,27 @@ class SampledQuestionsTest(unittest.TestCase):
         topic["待确认"] = "加班接受度未明确"  # 模拟旧纪要
         rows = {k: {"证据轮次": v["证据轮次"], "判断": "有依据", "建议": "保留做法"} for k, v in items.items()}
         bad_rows = {**rows, hr.STABILITY: {**rows[hr.STABILITY], "判断": "加班与业务高峰接受度未表态"}}
-        replies = [json.dumps({"维度": data, "总结": "复盘总结"}) for data in (bad_rows, rows)]
+        replies = [json.dumps({"维度": data, "首练维度": hr.STABILITY, "保留做法": None}) for data in (bad_rows, rows)]
         with patch.object(interview, "generate", side_effect=replies) as model:
             report = interview.make_report({"问答": turns, "交接纪要": notes}, "test")
         self.assertEqual(report["维度"][hr.STABILITY]["判断"], "有依据")
         self.assertNotIn("待确认", model.call_args.args[1][-1]["主题"][hr.STABILITY])
         self.assertEqual(topic["待确认"], "加班接受度未明确")
+
+
+    def test_hr_opens_with_unresolved_handoff(self):
+        project = {"要点": "本人写了播放列表", "证据轮次": 3, "原话": "我负责播放列表",
+                   "待确认": "模块接口如何联调"}
+        for reply in ("你负责哪一部分？", "你习惯如何学习？", "你们当时怎么验证接口？"):
+            with self.subTest(reply=reply), patch.object(interview, "build_minutes",
+                    return_value={"主题": {"具体项目经验": project}}), patch.object(interview, "generate", return_value=reply):
+                record = {"问答": []}
+                interview.start_hr(record, "", "")
+                self.assertIn("接口", record["当前问题"])
+                self.assertNotIn("负责哪一部分", record["当前问题"])
+        project["待确认"] = ""
+        with patch.object(interview, "build_minutes", return_value={"主题": {"具体项目经验": project}}), patch.object(
+                interview, "generate", return_value="请做个自我介绍？"):
+            record = {"问答": []}
+            interview.start_hr(record, "", "")
+            self.assertIn("决定", record["当前问题"])
